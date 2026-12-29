@@ -1,0 +1,128 @@
+name: Stage verified Android draft
+run-name: Stage draft ${{ inputs.draft_id }} / ${{ inputs.bundle_sha256 }}
+on:
+  workflow_dispatch:
+    inputs:
+      draft_id:
+        description: Existing GitHub draft release ID
+        required: true
+        type: string
+      bundle_sha256:
+        description: SHA-256 of the owner-verified release ZIP
+        required: true
+        type: string
+permissions:
+  contents: write
+concurrency:
+  group: draft-${{ inputs.draft_id }}
+  cancel-in-progress: false
+
+jobs:
+  stage:
+    if: >-
+      github.repository == '0mina-coder/QuickChat-Updates' &&
+      github.actor == github.repository_owner &&
+      github.triggering_actor == github.actor &&
+      github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      DRAFT_ID: ${{ inputs.draft_id }}
+      EXPECTED: ${{ inputs.bundle_sha256 }}
+    steps:
+      - name: Check draft and create a one-run encryption certificate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          umask 077
+          cd "$RUNNER_TEMP"
+          [[ "$DRAFT_ID" =~ ^[0-9]+$ && "$EXPECTED" =~ ^[a-f0-9]{64}$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/releases/$DRAFT_ID" > initial.json
+          jq -e '.draft == true and .published_at == null and (.tag_name | test("^v[0-9]+[.][0-9]+[.][0-9]+$"))' initial.json
+          openssl req -new -x509 -newkey rsa:3072 -noenc -days 1 -keyout recipient.key \
+            -out recipient.pem -subj "/CN=QuickChat-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" 2>/dev/null
+      - name: Provide the public certificate to the release owner
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: recipient-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/recipient.pem
+          if-no-files-found: error
+          retention-days: 1
+      - name: Receive the encrypted archive without checking out any code
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          umask 077
+          cd "$RUNNER_TEMP"
+          ref="draft-transfer/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          for i in {1..120}; do
+            if gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$ref" --jq .object.sha > revision 2>/dev/null; then
+              break
+            fi
+            sleep 5
+          done
+          revision=$(cat revision)
+          [[ "$revision" =~ ^[a-f0-9]{40}$ ]]
+          gh api -H 'Accept: application/vnd.github.raw+json' \
+            "repos/$GITHUB_REPOSITORY/contents/bundle.cms?ref=$revision" > bundle.cms
+      - name: Authenticate the bundle and check each release file
+        run: |
+          set -euo pipefail
+          umask 077
+          cd "$RUNNER_TEMP"
+          openssl cms -decrypt -binary -inform DER -in bundle.cms -recip recipient.pem \
+            -inkey recipient.key -out release.zip
+          printf '%s  release.zip\n' "$EXPECTED" | sha256sum -c -
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib, zipfile
+          draft = json.loads(pathlib.Path("initial.json").read_text())
+          tag = draft["tag_name"]
+          apk = f"QuickChat-{tag[1:]}-Full.apk"
+          files = [apk, "release-notes.md", "update.json"]
+          with zipfile.ZipFile("release.zip") as z:
+              if sorted(z.namelist()) != sorted(files) or sum(i.file_size for i in z.infolist()) > 210*1024**2:
+                  raise SystemExit("Unexpected archive contents")
+              for f in files:
+                  pathlib.Path(f).write_bytes(z.read(f))
+          data = json.loads(pathlib.Path("update.json").read_text())
+          digest = {f: "sha256:" + hashlib.sha256(pathlib.Path(f).read_bytes()).hexdigest() for f in files}
+          valid = (
+              data["applicationId"] == "com.kaliguru.businesschat.client"
+              and data["versionName"] == tag[1:]
+              and data["apkUrl"] == f'https://github.com/{os.environ["GITHUB_REPOSITORY"]}/releases/download/{tag}/{apk}'
+              and data["sizeBytes"] == pathlib.Path(apk).stat().st_size
+              and "sha256:" + data["sha256"] == digest[apk]
+              and data["changes"] == pathlib.Path("release-notes.md").read_text().strip()
+              and data["changes"] == draft["body"].strip()
+              and bool(data["signature"])
+          )
+          if not valid:
+              raise SystemExit("Release files do not match the verified draft")
+          pathlib.Path("digests.json").write_text(json.dumps(digest))
+          PY
+      - name: Add missing assets and verify GitHub digests without publishing
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          tag=$(jq -r .tag_name initial.json)
+          verify_draft() {
+            gh api "repos/$GITHUB_REPOSITORY/releases/$DRAFT_ID" > current.json
+            jq -e --slurpfile wanted digests.json --slurpfile original initial.json '
+              .draft == true and .published_at == null and .tag_name == $original[0].tag_name
+              and .body == $original[0].body and .target_commitish == $original[0].target_commitish
+              and all(.assets[]; .state == "uploaded" and ($wanted[0][.name] != null) and .digest == $wanted[0][.name])
+            ' current.json
+          }
+          for file in "QuickChat-${tag#v}-Full.apk" release-notes.md update.json; do
+            verify_draft
+            if ! jq -e --arg file "$file" 'any(.assets[]; .name == $file)' current.json >/dev/null; then
+              gh release upload "$tag" "$file" --repo "$GITHUB_REPOSITORY"
+            fi
+          done
+          verify_draft
+          jq -e '(.assets | length) == 3' current.json
+          jq -r '.assets[] | [.name, .digest] | @tsv' current.json
