@@ -65,8 +65,9 @@ jobs:
           done
           revision=$(cat revision)
           [[ "$revision" =~ ^[a-f0-9]{40}$ ]]
-          gh api -H 'Accept: application/vnd.github.raw+json' \
-            "repos/$GITHUB_REPOSITORY/contents/bundle.cms?ref=$revision" > bundle.cms
+          git init --quiet --bare transfer.git
+          git -C transfer.git fetch --quiet --depth=1 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$revision"
+          git -C transfer.git cat-file blob 'FETCH_HEAD:bundle.cms' > bundle.cms
       - name: Authenticate the bundle and check each release file
         run: |
           set -euo pipefail
