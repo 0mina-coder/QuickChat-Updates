@@ -1,14 +1,15 @@
 # QuickChat Full for Android
 
-**[সর্বশেষ সংস্করণ ডাউনলোড করুন · Download the latest release](https://github.com/0mina-coder/QuickChat-Updates/releases/latest)**
+**[সর্বশেষ APK ডাউনলোড করুন · Download QuickChat Full APK](https://github.com/0mina-coder/QuickChat-Updates/releases/latest/download/QuickChat-Full.apk)**
 
 Android 8.0 বা পরের সংস্করণ লাগবে। [English instructions](#english)
 
 ## প্রথমবার ইনস্টল
 
-1. উপরের লিংকে চাপুন। রিলিজের বিবরণের নিচে **Assets** খুলুন।
-2. নামের শুরুতে `QuickChat-` এবং শেষে `-Full.apk` আছে এমন ফাইলটি বেছে নিন। যেমন, ১.১৩.১ সংস্করণের ফাইলের নাম `QuickChat-1.13.1-Full.apk`। নতুন সংস্করণে সংখ্যাটি বদলাবে।
-3. ডাউনলোড শেষ হলে ফোনের **Downloads** থেকে APK ফাইলটি খুলুন। Android অনুমতি দিলে **Install** চাপুন। ইনস্টল শেষ হলে **Open** চাপুন।
+1. উপরের লিংকে চাপলে সর্বশেষ প্রকাশিত `QuickChat-Full.apk` ডাউনলোড হবে। ব্রাউজার নিশ্চিত করতে বললে **Download** চাপুন।
+2. ফোনের **Downloads** থেকে APK খুলুন। Android অনুমতি দিলে **Install** চাপুন। ইনস্টল শেষ হলে **Open** চাপুন।
+
+[রিলিজের বিস্তারিত](https://github.com/0mina-coder/QuickChat-Updates/releases/latest) পেজে একই APK ভার্সন নম্বরসহও পাওয়া যায়। একবার ডাউনলোড করাই যথেষ্ট।
 
 `update.json` অ্যাপের আপডেট যাচাইয়ের জন্য। `release-notes.md`-এ পরিবর্তনের তালিকা আছে। **Source code** ZIP বা TAR ফাইল দিয়ে অ্যাপ ইনস্টল করা যায় না।
 
@@ -22,9 +23,9 @@ Android 8.0 বা পরের সংস্করণ লাগবে। [Englis
 
 ## English
 
-**[Get QuickChat Full for Android 8.0 or later](https://github.com/0mina-coder/QuickChat-Updates/releases/latest)**
+**[Get QuickChat Full for Android 8.0 or later](https://github.com/0mina-coder/QuickChat-Updates/releases/latest/download/QuickChat-Full.apk)**
 
-1. Expand **Assets** below the release notes. Download the file named `QuickChat-<version>-Full.apk`. The two metadata files and the **Source code** archives are not installers.
+1. The direct link downloads `QuickChat-Full.apk` from the latest stable release. [Release details](https://github.com/0mina-coder/QuickChat-Updates/releases/latest) also list the same file as `QuickChat-<version>-Full.apk`. Download either APK once.
 2. For a first installation, open the APK in **Downloads**. If Android allows installation, tap **Install**, then **Open**.
 3. To update an existing Full installation, finish active sends and use **More → Backup & restore → Backup All**. Verify the backup and keep its password safe. Choose **More → Settings → Check for updates** if available, or open the new Full APK. Choose **Update**. If Android offers a separate installation or reports a conflict, stop and contact the distributor. Keep the app and its data intact.
 
