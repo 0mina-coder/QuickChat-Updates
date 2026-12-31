@@ -101,6 +101,9 @@ jobs:
           )
           if not valid:
               raise SystemExit("Release files do not match the verified draft")
+          alias = "QuickChat-Full.apk"
+          pathlib.Path(alias).write_bytes(pathlib.Path(apk).read_bytes())
+          digest[alias] = digest[apk]
           pathlib.Path("digests.json").write_text(json.dumps(digest))
           PY
       - name: Add missing assets and verify GitHub digests without publishing
@@ -118,12 +121,12 @@ jobs:
               and all(.assets[]; .state == "uploaded" and ($wanted[0][.name] != null) and .digest == $wanted[0][.name])
             ' current.json
           }
-          for file in "QuickChat-${tag#v}-Full.apk" release-notes.md update.json; do
+          for file in "QuickChat-${tag#v}-Full.apk" QuickChat-Full.apk release-notes.md update.json; do
             verify_draft
             if ! jq -e --arg file "$file" 'any(.assets[]; .name == $file)' current.json >/dev/null; then
               gh release upload "$tag" "$file" --repo "$GITHUB_REPOSITORY"
             fi
           done
           verify_draft
-          jq -e '(.assets | length) == 3' current.json
+          jq -e '(.assets | length) == 4' current.json
           jq -r '.assets[] | [.name, .digest] | @tsv' current.json

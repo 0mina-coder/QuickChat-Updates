@@ -1,0 +1,63 @@
+name: Verify direct APK download
+on:
+  release:
+    types: [published, released]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: direct-download-${{ github.event.release.id || 'latest' }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: >-
+      github.repository == '0mina-coder/QuickChat-Updates' &&
+      ((github.event_name == 'release' && !github.event.release.prerelease) ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Verify the stable asset or add a missing copy to a published release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE: ${{ github.event.release.id || 'latest' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          repo="$GITHUB_REPOSITORY"
+          gh api "repos/$repo/releases/$RELEASE" > release.json
+          jq -e '.draft == false and .prerelease == false and .published_at != null' release.json
+          id=$(jq -er .id release.json)
+          tag=$(jq -er .tag_name release.json)
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          apk="QuickChat-${tag#v}-Full.apk"
+          alias=QuickChat-Full.apk
+          gh release download "$tag" -R "$repo" -p update.json
+          sha=$(jq -er .sha256 update.json)
+          [[ "$sha" =~ ^[a-f0-9]{64}$ ]]
+          jq -e --arg version "${tag#v}" --arg url "https://github.com/$repo/releases/download/$tag/$apk" '
+            .applicationId == "com.kaliguru.businesschat.client" and .versionName == $version
+            and .apkUrl == $url and .sizeBytes > 0 and .sizeBytes <= 209715200' update.json
+
+          matches() {
+            jq -e --arg name "$1" --arg digest "sha256:$sha" --slurpfile meta update.json '
+              any(.assets[]; .name == $name and .state == "uploaded"
+                and .digest == $digest and .size == $meta[0].sizeBytes)' release.json
+          }
+          matches "$apk"
+          if ! jq -e --arg name "$alias" 'any(.assets[]; .name == $name)' release.json >/dev/null; then
+            gh release download "$tag" -R "$repo" -p "$apk" -O "$alias"
+            printf '%s  %s\n' "$sha" "$alias" | sha256sum -c -
+            signer=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
+            "$signer" verify --print-certs "$alias" > certs.txt
+            cert=86803ef2bd4fff7ee64f7f56db78b1d7fead61a8b94faa180a770d0540b0d37b
+            grep -Fxq "Signer #1 certificate SHA-256 digest: $cert" certs.txt
+            gh release upload "$tag" "$alias" -R "$repo"
+          fi
+          gh api "repos/$repo/releases/$id" > release.json
+          matches "$apk"
+          matches "$alias"
