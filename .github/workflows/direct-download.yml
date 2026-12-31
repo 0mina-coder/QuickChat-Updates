@@ -52,10 +52,16 @@ jobs:
           if ! jq -e --arg name "$alias" 'any(.assets[]; .name == $name)' release.json >/dev/null; then
             gh release download "$tag" -R "$repo" -p "$apk" -O "$alias"
             printf '%s  %s\n' "$sha" "$alias" | sha256sum -c -
-            signer=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
-            "$signer" verify --print-certs "$alias" > certs.txt
+            signer="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+            if [[ ! -x "$signer" ]]; then
+              signer=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
+            fi
+            echo "Checking signature with $signer"
+            "$signer" verify --print-certs-pem "$alias" > signing.pem
+            test "$(grep -c 'BEGIN CERTIFICATE' signing.pem)" = 1
+            openssl x509 -in signing.pem -outform DER -out signer.der
             cert=86803ef2bd4fff7ee64f7f56db78b1d7fead61a8b94faa180a770d0540b0d37b
-            grep -Fxq "Signer #1 certificate SHA-256 digest: $cert" certs.txt
+            printf '%s  signer.der\n' "$cert" | sha256sum -c -
             gh release upload "$tag" "$alias" -R "$repo"
           fi
           gh api "repos/$repo/releases/$id" > release.json
